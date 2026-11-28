@@ -221,10 +221,86 @@ func TestAESGCM_WrongAAD(t *testing.T) {
 func TestAESGCM_TruncatedCiphertext(t *testing.T) {
 	key := make([]byte, 32)
 
-	_, err := openAESGCM(key, []byte("short"), []byte("org"))
-	if err == nil {
-		t.Error("expected error for truncated ciphertext")
+	valid, err := sealAESGCM(key, []byte("secret"), []byte("org"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "empty", data: nil},
+		{name: "shorter than nonce", data: valid[:gcmNonceSize-1]},
+		{name: "nonce without tag", data: valid[:gcmNonceSize]},
+		{name: "partial tag", data: valid[:gcmNonceSize+gcmTagSize-1]},
+		{name: "truncated ciphertext", data: valid[:len(valid)-1]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := openAESGCM(key, tc.data, []byte("org")); err == nil {
+				t.Fatal("expected malformed ciphertext to be rejected")
+			}
+		})
+	}
+}
+
+func TestAESGCM_KeyRotationAndVersionReads(t *testing.T) {
+	oldKey := bytes.Repeat([]byte{0x11}, cekSize)
+	newKey := bytes.Repeat([]byte{0x22}, cekSize)
+	aad := []byte("org/versioned-secret")
+
+	tests := []struct {
+		name string
+		key  []byte
+		want []byte
+	}{
+		{name: "prior version remains readable", key: oldKey, want: []byte("v1")},
+		{name: "rotated version reads with new key", key: newKey, want: []byte("v2")},
+	}
+
+	v1, err := sealAESGCM(oldKey, tests[0].want, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := sealAESGCM(newKey, tests[1].want, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]struct{ key, ciphertext []byte }{
+		"1": {oldKey, v1}, "2": {newKey, v2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			version := "1"
+			if bytes.Equal(tc.key, newKey) {
+				version = "2"
+			}
+			got, err := openAESGCM(versions[version].key, versions[version].ciphertext, aad)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, tc.want) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if _, err := openAESGCM(newKey, v1, aad); err == nil {
+		t.Fatal("old ciphertext must not decrypt after key rotation")
+	}
+}
+
+func FuzzDecrypt(f *testing.F) {
+	key := bytes.Repeat([]byte{0x42}, cekSize)
+	aad := []byte("fuzz-org")
+	valid, err := sealAESGCM(key, []byte("fuzz plaintext"), aad)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(valid)
+	f.Add([]byte{})
+	f.Add([]byte("truncated"))
+	f.Fuzz(func(t *testing.T, ciphertext []byte) {
+		_, _ = OpenAESGCM(key, ciphertext, aad)
+	})
 }
 
 func TestAESGCM_EmptyPlaintext(t *testing.T) {
