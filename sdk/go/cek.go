@@ -36,6 +36,8 @@ const (
 
 	// gcmNonceSize is the standard GCM nonce size.
 	gcmNonceSize = 12
+	// gcmTagSize is the standard GCM authentication tag size.
+	gcmTagSize = 16
 )
 
 // deriveSalt produces the Argon2id salt from the org slug.
@@ -141,7 +143,10 @@ func openAESGCM(key, data, aad []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	if len(data) < gcmNonceSize {
+	// A valid envelope contains nonce || ciphertext || tag. Check the
+	// complete fixed-size framing before slicing so malformed/truncated
+	// inputs are rejected at the boundary rather than delegated to AEAD.Open.
+	if len(data) < gcmNonceSize+gcm.Overhead() {
 		return nil, errors.New("kms: ciphertext too short")
 	}
 

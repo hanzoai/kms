@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/luxfi/crypto/encryption"
 )
 
 func TestNewClient_ValidConfig(t *testing.T) {
@@ -221,10 +223,155 @@ func TestAESGCM_WrongAAD(t *testing.T) {
 func TestAESGCM_TruncatedCiphertext(t *testing.T) {
 	key := make([]byte, 32)
 
-	_, err := openAESGCM(key, []byte("short"), []byte("org"))
-	if err == nil {
-		t.Error("expected error for truncated ciphertext")
+	valid, err := sealAESGCM(key, []byte("secret"), []byte("org"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "empty", data: nil},
+		{name: "shorter than nonce", data: valid[:gcmNonceSize-1]},
+		{name: "nonce without tag", data: valid[:gcmNonceSize]},
+		{name: "partial tag", data: valid[:gcmNonceSize+gcmTagSize-1]},
+		{name: "truncated ciphertext", data: valid[:len(valid)-1]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := openAESGCM(key, tc.data, []byte("org")); err == nil {
+				t.Fatal("expected malformed ciphertext to be rejected")
+			}
+		})
+	}
+}
+
+func TestEnvelopeCEK_RotationAndVersionReads(t *testing.T) {
+	orgSlug := "envelope-rot-org"
+	aad := []byte(orgSlug)
+
+	// Generate initial and rotated member KEK keypairs (ML-KEM-768 + X25519 hybrid HPKE).
+	kekV1, err := encryption.GenerateHybridHPKEKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateHybridHPKEKeyPair v1: %v", err)
+	}
+	kekV1Priv, err := kekV1.PrivateKeyBytes()
+	if err != nil {
+		t.Fatalf("kekV1.PrivateKeyBytes: %v", err)
+	}
+	defer clear(kekV1Priv)
+
+	kekV2, err := encryption.GenerateHybridHPKEKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateHybridHPKEKeyPair v2: %v", err)
+	}
+	kekV2Priv, err := kekV2.PrivateKeyBytes()
+	if err != nil {
+		t.Fatalf("kekV2.PrivateKeyBytes: %v", err)
+	}
+	defer clear(kekV2Priv)
+
+	// Derive v1 and v2 CEKs (DEKs) from distinct 256-bit master keys.
+	cekV1, err := DeriveCEK(bytes.Repeat([]byte{0x11}, cekSize), orgSlug)
+	if err != nil {
+		t.Fatalf("DeriveCEK v1: %v", err)
+	}
+	cekV2, err := DeriveCEK(bytes.Repeat([]byte{0x22}, cekSize), orgSlug)
+	if err != nil {
+		t.Fatalf("DeriveCEK v2: %v", err)
+	}
+
+	// Seal v1 secret under cekV1 and wrap cekV1 under member KEK v1.
+	wantV1 := []byte("postgres://v1-user:v1-pass@db:5432/app")
+	ctV1, err := sealAESGCM(cekV1, wantV1, aad)
+	if err != nil {
+		t.Fatalf("sealAESGCM v1: %v", err)
+	}
+	wrappedCEKV1UnderKEKV1, err := WrapCEKForMember(cekV1, kekV1.PublicKeyBytes())
+	if err != nil {
+		t.Fatalf("WrapCEKForMember(cekV1, kekV1): %v", err)
+	}
+
+	// KEK rotation: unwrap cekV1 with kekV1, re-wrap under kekV2 without re-encrypting ctV1.
+	unwrappedV1, err := UnwrapCEK(wrappedCEKV1UnderKEKV1, kekV1Priv)
+	if err != nil {
+		t.Fatalf("UnwrapCEK(cekV1, kekV1): %v", err)
+	}
+	if !bytes.Equal(unwrappedV1, cekV1) {
+		t.Fatal("unwrapped CEK v1 did not match original CEK v1")
+	}
+	rewrappedCEKV1UnderKEKV2, err := WrapCEKForMember(unwrappedV1, kekV2.PublicKeyBytes())
+	if err != nil {
+		t.Fatalf("WrapCEKForMember(cekV1, kekV2): %v", err)
+	}
+
+	// Old KEK must not open re-wrapped envelope; new KEK must not open old envelope.
+	if _, err := UnwrapCEK(rewrappedCEKV1UnderKEKV2, kekV1Priv); err == nil {
+		t.Fatal("retired KEK v1 must not unwrap envelope sealed to KEK v2")
+	}
+	if _, err := UnwrapCEK(wrappedCEKV1UnderKEKV1, kekV2Priv); err == nil {
+		t.Fatal("rotated KEK v2 must not unwrap envelope sealed to KEK v1")
+	}
+
+	// DEK rotation for secret version 2: wrap cekV2 under kekV2 and encrypt v2 payload.
+	wantV2 := []byte("postgres://v2-user:v2-pass@db:5432/app")
+	ctV2, err := sealAESGCM(cekV2, wantV2, aad)
+	if err != nil {
+		t.Fatalf("sealAESGCM v2: %v", err)
+	}
+	wrappedCEKV2UnderKEKV2, err := WrapCEKForMember(cekV2, kekV2.PublicKeyBytes())
+	if err != nil {
+		t.Fatalf("WrapCEKForMember(cekV2, kekV2): %v", err)
+	}
+
+	// Both historical v1 (via re-wrapped envelope) and rotated v2 decrypt cleanly under kekV2.
+	recoveredCEKV1, err := UnwrapCEK(rewrappedCEKV1UnderKEKV2, kekV2Priv)
+	if err != nil {
+		t.Fatalf("UnwrapCEK re-wrapped v1: %v", err)
+	}
+	gotV1, err := OpenAESGCM(recoveredCEKV1, ctV1, aad)
+	if err != nil {
+		t.Fatalf("OpenAESGCM v1 after KEK rotation: %v", err)
+	}
+	if !bytes.Equal(gotV1, wantV1) {
+		t.Fatalf("v1 plaintext mismatch: got %q, want %q", gotV1, wantV1)
+	}
+
+	recoveredCEKV2, err := UnwrapCEK(wrappedCEKV2UnderKEKV2, kekV2Priv)
+	if err != nil {
+		t.Fatalf("UnwrapCEK v2: %v", err)
+	}
+	gotV2, err := OpenAESGCM(recoveredCEKV2, ctV2, aad)
+	if err != nil {
+		t.Fatalf("OpenAESGCM v2: %v", err)
+	}
+	if !bytes.Equal(gotV2, wantV2) {
+		t.Fatalf("v2 plaintext mismatch: got %q, want %q", gotV2, wantV2)
+	}
+
+	// Cross-DEK decryption and tampered HPKE envelopes must fail closed.
+	if _, err := OpenAESGCM(recoveredCEKV2, ctV1, aad); err == nil {
+		t.Fatal("v1 ciphertext must not decrypt under rotated CEK v2")
+	}
+	tamperedEnvelope := bytes.Clone(wrappedCEKV2UnderKEKV2)
+	tamperedEnvelope[len(tamperedEnvelope)-1] ^= 0xFF
+	if _, err := UnwrapCEK(tamperedEnvelope, kekV2Priv); err == nil {
+		t.Fatal("tampered wrapped CEK envelope must be rejected")
+	}
+}
+
+func FuzzDecrypt(f *testing.F) {
+	key := bytes.Repeat([]byte{0x42}, cekSize)
+	aad := []byte("fuzz-org")
+	valid, err := sealAESGCM(key, []byte("fuzz plaintext"), aad)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(valid)
+	f.Add([]byte{})
+	f.Add([]byte("truncated"))
+	f.Fuzz(func(t *testing.T, ciphertext []byte) {
+		_, _ = OpenAESGCM(key, ciphertext, aad)
+	})
 }
 
 func TestAESGCM_EmptyPlaintext(t *testing.T) {
