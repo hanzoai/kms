@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	kms "github.com/hanzoai/kms/sdk/go"
+	kms "hanzo.ai/kms/sdk/go"
 )
 
 func TestNew_Validation(t *testing.T) {

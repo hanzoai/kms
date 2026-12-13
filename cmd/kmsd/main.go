@@ -23,7 +23,7 @@ import (
 	"github.com/zap-proto/zip"
 	"github.com/zap-proto/zip/middleware"
 
-	kms "github.com/hanzoai/kms"
+	kms "hanzo.ai/kms"
 )
 
 // version is overridden at build time via -ldflags "-X main.version=...".

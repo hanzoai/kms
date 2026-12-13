@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/kms/sdk/go/kmsclient"
+	"hanzo.ai/kms/sdk/go/kmsclient"
 )
 
 func main() {

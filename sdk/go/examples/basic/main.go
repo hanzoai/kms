@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"log"
 
-	kms "github.com/hanzoai/kms/sdk/go"
+	kms "hanzo.ai/kms/sdk/go"
 )
 
 func main() {

@@ -53,7 +53,7 @@ import (
 	"sync"
 	"time"
 
-	kms "github.com/hanzoai/kms/sdk/go"
+	kms "hanzo.ai/kms/sdk/go"
 	"github.com/luxfi/kms/pkg/zapclient"
 )
 

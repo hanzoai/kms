@@ -63,7 +63,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/kms/sdk/go/node"
+	"hanzo.ai/kms/sdk/go/node"
 	"github.com/luxfi/crypto"
 	"github.com/luxfi/kms/pkg/attestation"
 	"github.com/luxfi/kms/pkg/store"

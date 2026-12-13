@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/kms/sdk/go/node"
+	"hanzo.ai/kms/sdk/go/node"
 )
 
 const bearer = "node-bearer"

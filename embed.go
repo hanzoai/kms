@@ -38,7 +38,7 @@ import (
 
 	badger "github.com/luxfi/zapdb"
 
-	"github.com/hanzoai/kms/custody"
+	"hanzo.ai/kms/custody"
 	"github.com/luxfi/kms/pkg/store"
 	"github.com/luxfi/kms/pkg/zapserver"
 	"github.com/luxfi/log"

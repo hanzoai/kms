@@ -23,7 +23,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/hanzoai/kms/sdk/go/node"
+	"hanzo.ai/kms/sdk/go/node"
 )
 
 // maxResponse bounds a response body. The node daemon reaches the KMS over the

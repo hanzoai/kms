@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"net/url"
 
-	kms "github.com/hanzoai/kms/sdk/go"
+	kms "hanzo.ai/kms/sdk/go"
 )
 
 // Secret is the spec-shape secret metadata (no value in list responses).

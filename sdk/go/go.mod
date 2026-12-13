@@ -1,4 +1,4 @@
-module github.com/hanzoai/kms/sdk/go
+module hanzo.ai/kms/sdk/go
 
 go 1.27.1
 
