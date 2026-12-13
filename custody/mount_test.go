@@ -33,9 +33,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/kms/custody"
-	"github.com/hanzoai/kms/sdk/go/kmsclient"
-	"github.com/hanzoai/kms/sdk/go/node"
+	"hanzo.ai/kms/custody"
+	"hanzo.ai/kms/sdk/go/kmsclient"
+	"hanzo.ai/kms/sdk/go/node"
 	badger "github.com/luxfi/zapdb"
 )
 

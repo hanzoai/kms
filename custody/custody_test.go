@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/kms/sdk/go/node"
+	"hanzo.ai/kms/sdk/go/node"
 	"github.com/luxfi/crypto"
 	badger "github.com/luxfi/zapdb"
 )

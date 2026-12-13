@@ -1,4 +1,4 @@
-module github.com/hanzoai/kms
+module hanzo.ai/kms
 
 // Hanzo KMS is a thin wrapper over the canonical luxfi/kms implementation.
 // All server logic lives in github.com/luxfi/kms. This module provides:
@@ -18,7 +18,7 @@ go 1.27.1
 // require block below (single source of truth).
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/hanzoai/kms/sdk/go v1.1.6
+	hanzo.ai/kms/sdk/go v1.1.6
 	github.com/luxfi/crypto v1.20.5
 	github.com/luxfi/ids v1.3.2
 	github.com/luxfi/kms v1.12.26
@@ -113,6 +113,6 @@ require (
 // falls back to a real version, never a missing one; publish the sdk/go tag and
 // bump the require when cutting the next SDK release. It is v1.1.6 here because
 // custody imports sdk/go/node, which first appears in that tag.
-replace github.com/hanzoai/kms/sdk/go => ./sdk/go
+replace hanzo.ai/kms/sdk/go => ./sdk/go
 
 exclude github.com/luxfi/genesis v1.5.21

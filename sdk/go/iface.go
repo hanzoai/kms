@@ -1,6 +1,6 @@
 // Package kms — canonical client interface for Hanzo KMS.
 //
-//	import kms "github.com/hanzoai/kms/sdk/go"
+//	import kms "hanzo.ai/kms/sdk/go"
 //	var v kms.Vault = kms.NewClient(cfg)
 
 package kms

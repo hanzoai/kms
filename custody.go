@@ -17,7 +17,7 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"github.com/hanzoai/kms/custody"
+	"hanzo.ai/kms/custody"
 )
 
 // Reasons the record master key is unusable. Both are refusals: no caller has a
