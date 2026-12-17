@@ -33,7 +33,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/luxfi/trace"
+	"lux.network/trace"
 )
 
 // The collector's ZAP address in-cluster. Set O11Y_ENDPOINT to "default" to take

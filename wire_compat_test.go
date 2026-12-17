@@ -3,7 +3,7 @@ package kms
 import (
 	"testing"
 
-	"github.com/luxfi/kms/pkg/zapserver"
+	"lux.network/kms/pkg/zapserver"
 )
 
 // TestWireCompatibility_OpcodesMatchLuxfi pins the canonical luxfi/kms ZAP

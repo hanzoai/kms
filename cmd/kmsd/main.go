@@ -19,9 +19,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/luxfi/log"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"lux.network/log"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 
 	kms "hanzo.ai/kms"
 )

@@ -29,7 +29,7 @@ import (
 	"sync/atomic"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/luxfi/log"
+	"lux.network/log"
 )
 
 // authConfig is the per-process JWT verification contract. It is
