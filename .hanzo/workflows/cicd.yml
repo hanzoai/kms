@@ -1,6 +1,4 @@
-# The one caller. hanzoai/* repos build on the GitHub plane, whose queued jobs the
-# platform serves with one ephemeral runner pod per job; the forge mirror of this
-# repo runs no workflows, so a caller under .hanzo/workflows built nothing. The
+# The one caller. git.hanzo.ai runs it on the Hanzo runner fleet. The
 # reusable lives at hanzoai/ci/.github/workflows/build.yml, and all config is in
 # /hanzo.yml: the gate, the kms and kms-fetch images (built at the door in-cluster,
 # mode delegate) and the console site.
