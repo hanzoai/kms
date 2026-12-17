@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	badger "github.com/luxfi/zapdb"
+	badger "lux.network/zapdb"
 )
 
 // embedded builds the minimum Embedded the custody accessor needs, without

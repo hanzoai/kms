@@ -64,10 +64,10 @@ import (
 	"time"
 
 	"hanzo.ai/kms/sdk/go/node"
-	"github.com/luxfi/crypto"
-	"github.com/luxfi/kms/pkg/attestation"
-	"github.com/luxfi/kms/pkg/store"
-	badger "github.com/luxfi/zapdb"
+	"lux.network/geth/crypto"
+	"lux.network/kms/pkg/attestation"
+	"lux.network/kms/pkg/store"
+	badger "lux.network/zapdb"
 )
 
 // Errors the caller distinguishes. Everything else is an internal failure and

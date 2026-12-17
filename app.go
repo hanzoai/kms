@@ -27,7 +27,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // App builds the KMS surface and returns it as a zip.App.

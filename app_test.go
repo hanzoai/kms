@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // TestBridge_NetHTTPOverZIP exercises the exact bridge app.go builds:

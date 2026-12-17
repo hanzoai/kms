@@ -1,5 +1,5 @@
 // Package kms is the in-process Hanzo KMS server. It is a thin wrapper
-// over github.com/luxfi/kms with Hanzo-specific defaults (port 8443,
+// over lux.network/kms with Hanzo-specific defaults (port 8443,
 // /data/hanzo-kms), explicit IAM/JWKS/issuer/audience config (no
 // defaults — refuses to boot if missing), JWT verification (RFC 7519,
 // no HS*, no alg=none), and identity-header hygiene.
@@ -36,13 +36,13 @@ import (
 	"sync"
 	"time"
 
-	badger "github.com/luxfi/zapdb"
+	badger "lux.network/zapdb"
 
 	"hanzo.ai/kms/custody"
-	"github.com/luxfi/kms/pkg/store"
-	"github.com/luxfi/kms/pkg/zapserver"
-	"github.com/luxfi/log"
-	"github.com/luxfi/zap"
+	"lux.network/kms/pkg/store"
+	"lux.network/kms/pkg/zapserver"
+	"lux.network/log"
+	"lux.network/zap"
 )
 
 // Version is overridden at build time via -ldflags "-X

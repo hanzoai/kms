@@ -36,7 +36,7 @@ import (
 	"hanzo.ai/kms/custody"
 	"hanzo.ai/kms/sdk/go/kmsclient"
 	"hanzo.ai/kms/sdk/go/node"
-	badger "github.com/luxfi/zapdb"
+	badger "lux.network/zapdb"
 )
 
 const tenant = "hanzo"

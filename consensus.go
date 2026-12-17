@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/kms/pkg/zapserver"
+	"lux.network/ids"
+	"lux.network/kms/pkg/zapserver"
 )
 
 const (

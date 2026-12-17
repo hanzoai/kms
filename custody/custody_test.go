@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"hanzo.ai/kms/sdk/go/node"
-	"github.com/luxfi/crypto"
-	badger "github.com/luxfi/zapdb"
+	"lux.network/geth/crypto"
+	badger "lux.network/zapdb"
 )
 
 const org = "hanzo"
