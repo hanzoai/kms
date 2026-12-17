@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // TestZAP_APeerThatAgreesNoSessionGetsNothing pins the one property this

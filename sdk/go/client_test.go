@@ -10,7 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/luxfi/crypto/encryption"
+	"lux.network/crypto/encryption"
 )
 
 func TestNewClient_ValidConfig(t *testing.T) {

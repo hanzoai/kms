@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/kms/pkg/store"
-	"github.com/luxfi/kms/pkg/zapserver"
-	"github.com/luxfi/log"
-	"github.com/luxfi/zap"
-	badger "github.com/luxfi/zapdb"
+	"lux.network/ids"
+	"lux.network/kms/pkg/store"
+	"lux.network/kms/pkg/zapserver"
+	"lux.network/log"
+	"lux.network/zap"
+	badger "lux.network/zapdb"
 )
 
 const testZAPMnemonic = "abandon abandon abandon abandon abandon abandon " +
