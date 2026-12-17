@@ -3,7 +3,8 @@ module hanzo.ai/kms/sdk/go
 go 1.27.1
 
 require (
-	github.com/luxfi/crypto v1.20.5
+	github.com/luxfi/crypto v1.20.15
+	github.com/luxfi/geth v1.20.5
 	github.com/luxfi/ids v1.3.2
 	github.com/luxfi/keys v1.4.2
 	github.com/luxfi/kms v1.12.26
@@ -42,11 +43,9 @@ require (
 	github.com/luxfi/cache v1.3.1 // indirect
 	github.com/luxfi/constants v1.6.2 // indirect
 	github.com/luxfi/container v0.2.2 // indirect
-	github.com/luxfi/geth v1.20.2 // indirect
 	github.com/luxfi/go-bip32 v1.1.0 // indirect
 	github.com/luxfi/go-bip39 v1.2.0 // indirect
-	github.com/luxfi/math v1.5.1 // indirect
-	github.com/luxfi/math/big v0.1.0 // indirect
+	github.com/luxfi/math v1.5.4 // indirect
 	github.com/luxfi/mdns v0.1.1 // indirect
 	github.com/luxfi/metric v1.8.1 // indirect
 	github.com/luxfi/mock v0.1.1 // indirect

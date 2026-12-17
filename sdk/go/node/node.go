@@ -46,7 +46,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 )
 
 // Purpose tags. Each is hashed once and placed first in its preimage, so the
