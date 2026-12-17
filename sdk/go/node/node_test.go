@@ -7,7 +7,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/luxfi/geth/crypto"
+	"lux.network/geth/crypto"
 )
 
 // order is the secp256k1 group order, used to build the high-s twin of a valid

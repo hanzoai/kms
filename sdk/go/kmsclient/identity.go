@@ -27,8 +27,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/luxfi/keys"
-	"github.com/luxfi/kms/pkg/envelope"
+	"lux.network/keys"
+	"lux.network/kms/pkg/envelope"
 )
 
 // Identity is the per-service signing key + canonical NodeID. Built

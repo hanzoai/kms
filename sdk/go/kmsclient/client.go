@@ -54,7 +54,7 @@ import (
 	"time"
 
 	kms "hanzo.ai/kms/sdk/go"
-	"github.com/luxfi/kms/pkg/zapclient"
+	"lux.network/kms/pkg/zapclient"
 )
 
 // Config configures the KMS client.
