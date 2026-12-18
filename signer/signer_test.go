@@ -773,6 +773,10 @@ func (m *mockHSMBackend) PublicKey(_ context.Context, keyID string) (*KeyInfo, e
 	return &cp, nil
 }
 
+func (m *mockHSMBackend) ImportKey(_ context.Context, _ ImportKeyRequest) (*KeyMetadata, error) {
+	return nil, ErrKeyNonExportable
+}
+
 func (m *mockHSMBackend) Close() error { return nil }
 
 func TestPluggableHSMBackendTauriMinisign(t *testing.T) {

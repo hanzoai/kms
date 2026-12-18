@@ -88,6 +88,7 @@ var (
 	ErrAlgorithmMismatch    = errors.New("signer: algorithm does not match key")
 	ErrUnsupportedAlgorithm = errors.New("signer: unsupported algorithm")
 	ErrMasterKey            = errors.New("signer: master key must be 32 bytes")
+	ErrInvalidPassphrase    = errors.New("signer: invalid passphrase or corrupted private key")
 )
 
 // ParseAlgorithm normalizes and validates an algorithm name.
@@ -158,13 +159,16 @@ type KeySpec struct {
 // KeyInfo is the public metadata of a non-exportable signing key. It NEVER
 // carries private key material.
 type KeyInfo struct {
-	KeyID          string    `json:"key_id"`
-	KeyVersion     uint32    `json:"key_version"`
-	Algorithm      Algorithm `json:"algorithm"`
+	KeyID      string    `json:"key_id"`
+	KeyVersion uint32    `json:"key_version"`
+	Algorithm  Algorithm `json:"algorithm"`
 	// PublicKey is PEM SPKI for ECDSA P-256/P-384, base64 raw 32-byte key for
 	// Ed25519, base64 raw FIPS 204 key for ML-DSA-65, and Tauri base64-wrapped
 	// 2-line minisign public key for ed25519-minisign.
 	PublicKey string `json:"public_key"`
+	// Fingerprint is the lowercase hex SHA-256 digest of the canonical public
+	// key bytes.
+	Fingerprint string `json:"fingerprint,omitempty"`
 	// MinisignKeyID is the 8-byte hex key identifier for ed25519-minisign keys.
 	MinisignKeyID string `json:"minisign_key_id,omitempty"`
 	// MinisignPublicKey is the 2-line minisign public key text (untrusted
@@ -174,6 +178,34 @@ type KeyInfo struct {
 	Disabled          bool      `json:"disabled,omitempty"`
 	Policy            KeyPolicy `json:"policy,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
+}
+
+// KeyMetadata is an alias for KeyInfo, carrying only public non-exportable
+// signing key metadata (public key, key_id, fingerprint, algorithm, policy /
+// allowed_callers — never private material).
+type KeyMetadata = KeyInfo
+
+// ImportKeyRequest imports an existing private signing key into non-exportable
+// KMS custody (write-only migration). All private material buffers are zeroized
+// immediately after sealing; ONLY public KeyMetadata is returned.
+type ImportKeyRequest struct {
+	KeyID     string    `json:"key_id"`
+	Algorithm Algorithm `json:"algorithm"`
+	// PrivateKey carries the raw or encoded private key material for Algorithm.
+	// Zeroized in-place by ImportKey before returning.
+	PrivateKey []byte `json:"private_key"`
+	// Passphrase optionally decrypts an encrypted minisign private key in-memory
+	// before immediately re-sealing with per-key AES-256-GCM AAD. Zeroized in-place.
+	Passphrase []byte `json:"passphrase,omitempty"`
+	// MinisignKeyID optionally pins the 16-hex (8-byte) minisign key ID when
+	// importing a raw Ed25519 seed as ed25519-minisign.
+	MinisignKeyID string `json:"minisign_key_id,omitempty"`
+	// Policy constrains repos, callers, workflows, and modes allowed to sign.
+	Policy KeyPolicy `json:"policy,omitempty"`
+	// Rotate permits importing a new version (v -> v+1) onto an existing KeyID
+	// of the same algorithm. When false (default), existing KeyIDs are refused
+	// with ErrKeyExists.
+	Rotate bool `json:"rotate,omitempty"`
 }
 
 // SignRequest is a strictly attestation-bound signing request. Arbitrary raw
@@ -269,6 +301,10 @@ type SignerBackend interface {
 	SignRaw(ctx context.Context, keyID string, version uint32, alg Algorithm, message []byte, domainCtx []byte, prehashed bool) ([]byte, error)
 	// PublicKey returns public metadata for keyID. NEVER returns private bytes.
 	PublicKey(ctx context.Context, keyID string) (*KeyInfo, error)
+	// ImportKey seals an existing private key into non-exportable custody
+	// (write-only migration), zeroizes input buffers, and returns ONLY public
+	// KeyMetadata. Never exports private material.
+	ImportKey(ctx context.Context, req ImportKeyRequest) (*KeyMetadata, error)
 	// Close zeroizes any in-memory key material and releases resources.
 	Close() error
 }
