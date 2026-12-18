@@ -1,24 +1,28 @@
 module hanzo.ai/kms
 
-// Hanzo KMS is a thin wrapper over the canonical luxfi/kms implementation.
-// All server logic lives in lux.network/kms. This module provides:
-//   - cmd/kmsd  : daemon with Hanzo defaults (port 8443, /data/hanzo-kms, branding)
-//   - cmd/kms   : admin CLI (uses pkg/kmsclient)
-//   - pkg/kmsclient : Go client library used by other Hanzo services
+// Hanzo KMS — canonical Web2 KMS (secrets custody, node identity custody,
+// and non-exportable attestation-bound remote signing over MPC/ZAP).
 //
-// Wire-compatible with luxfi clients on both HTTP (/v1/kms/*) and ZAP
-// (opcodes 0x0040..0x0043).
+// Packages:
+//   - cmd/kmsd    : daemon with Hanzo defaults (port 8443, /data/hanzo-kms)
+//   - cmd/kms     : admin CLI (uses hanzo.ai/kms/sdk/go/kmsclient)
+//   - custody     : node identity keypair custody
+//   - signer      : non-exportable attestation-bound remote signer (Ed25519/Tauri
+//                   minisign, ECDSA P-256/P-384, ML-DSA-65, pluggable SignerBackend)
+//   - sdk/go      : Go client SDK (hanzo.ai/kms/sdk/go)
+//
+// Wire-compatible on HTTP (/v1/kms/*) and ZAP (opcodes 0x0040..0x0043).
 
 go 1.27.1
 
-// luxfi/keys + luxfi/kms drive the consensus-native ZAP secret surface.
-// Threshold signing is delegated over ZAP to an external luxfi/mpc daemon
-// (cfg.MPCAddr / MPCVaultID); this module links luxfi/kms's pkg/mpc client
-// only — never the standalone luxfi/mpc daemon module. Versions live in the
-// require block below (single source of truth).
+// lux.network/crypto + lux.network/kms drive native crypto and ZAP secret
+// transport; threshold signing delegates over ZAP to an external MPC cluster
+// (cfg.MPCAddr / MPCVaultID). Versions live in the require block below.
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
+	golang.org/x/crypto v0.54.0
 	hanzo.ai/kms/sdk/go v1.1.10
+	lux.network/crypto v1.20.18
 	lux.network/geth v1.20.7
 	lux.network/ids v1.3.6
 	lux.network/kms v1.12.29
@@ -80,7 +84,6 @@ require (
 	go.opentelemetry.io/otel/trace v1.44.0 // indirect
 	go.uber.org/mock v0.6.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.54.0 // indirect
 	golang.org/x/exp v0.0.0-20260529124908-c761662dc8c9 // indirect
 	golang.org/x/mod v0.37.0 // indirect
 	golang.org/x/net v0.56.0 // indirect
@@ -97,7 +100,6 @@ require (
 	lux.network/cache v1.3.7 // indirect
 	lux.network/constants v1.6.7 // indirect
 	lux.network/container v0.2.7 // indirect
-	lux.network/crypto v1.20.18 // indirect
 	lux.network/go-bip32 v1.1.3 // indirect
 	lux.network/go-bip39 v1.2.2 // indirect
 	lux.network/keys v1.4.5 // indirect
