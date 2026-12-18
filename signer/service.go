@@ -80,6 +80,13 @@ func (s *Service) PublicKey(ctx context.Context, keyRef string) (*KeyInfo, error
 	return s.backend.PublicKey(ctx, keyRef)
 }
 
+// ImportKey imports an existing private signing key into non-exportable
+// backend custody (write-only migration), zeroizing input buffers and returning
+// ONLY public KeyMetadata.
+func (s *Service) ImportKey(ctx context.Context, req ImportKeyRequest) (*KeyMetadata, error) {
+	return s.backend.ImportKey(ctx, req)
+}
+
 // Sign validates req, enforces key policy, delegates signing to the isolated
 // non-exportable backend, runs the audit hook, and returns an immutable
 // SignReceipt.
