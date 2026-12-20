@@ -24,9 +24,9 @@ import (
 
 // Minisign wire constants matching jedisct1/minisign and tauri-apps/minisign-verify.
 const (
-	minisignPubKeyBytes    = 2 + 8 + ed25519.PublicKeySize // "Ed" + keyID[8] + pub[32] = 42 bytes
-	minisignSigBytes       = 2 + 8 + ed25519.SignatureSize // ("Ed"|"ED") + keyID[8] + sig[64] = 74 bytes
-	minisignSecretKeyBytes = 2 + 2 + 2 + 32 + 8 + 8 + 104  // 158 bytes
+	minisignPubKeyBytes    = 2 + 8 + ed25519.PublicKeySize   // "Ed" + keyID[8] + pub[32] = 42 bytes
+	minisignSigBytes       = 2 + 8 + ed25519.SignatureSize   // ("Ed"|"ED") + keyID[8] + sig[64] = 74 bytes
+	minisignSecretKeyBytes = 2 + 2 + 2 + 32 + 8 + 8 + 104    // 158 bytes
 	minisignKeynumSKBytes  = 8 + ed25519.PrivateKeySize + 32 // keynum[8] + sk[64] + blake2b256[32] = 104 bytes
 
 	// Safe upper bounds for libsodium scrypt decryption parameters (matching

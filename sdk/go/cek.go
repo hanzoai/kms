@@ -11,9 +11,9 @@ import (
 	"errors"
 	"fmt"
 
-	"lux.network/crypto/encryption"
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/hkdf"
+	"lux.network/crypto/encryption"
 )
 
 const (
