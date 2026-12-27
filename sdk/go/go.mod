@@ -4,8 +4,7 @@ go 1.27.1
 
 require (
 	golang.org/x/crypto v0.53.0
-	lux.network/crypto v1.20.18
-	lux.network/geth v1.20.7
+	lux.network/crypto v1.20.19-0.20261227084607-c7391f20e4e2
 	lux.network/ids v1.3.6
 	lux.network/keys v1.4.5
 	lux.network/kms v1.12.29

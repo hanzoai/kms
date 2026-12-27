@@ -46,7 +46,7 @@ import (
 	"math/big"
 	"strings"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // Purpose tags. Each is hashed once and placed first in its preimage, so the
@@ -87,7 +87,7 @@ type Signature [65]byte
 // String returns the EIP-55 checksummed 0x-hex form. The checksum comes from
 // the same routine that derives an address from a public key, so a record and
 // its address always spell it identically.
-func (a Address) String() string { return crypto.HexToAddress(hex.EncodeToString(a[:])).Hex() }
+func (a Address) String() string { return evm.BytesToAddress(a[:]).Hex() }
 
 // String returns the 0x-hex form.
 func (h Hash) String() string { return "0x" + hexOf(h[:]) }
@@ -172,11 +172,11 @@ type Attestation struct {
 // Digest returns the value the KMS signs for this attestation.
 func (a Attestation) Digest() Hash {
 	return hash(
-		crypto.Keccak256([]byte(tagAttest)),
+		evm.Keccak256([]byte(tagAttest)),
 		a.Address[:],
 		a.Measurement[:],
 		epoch(a.Epoch),
-		crypto.Keccak256(a.Payload),
+		evm.Keccak256(a.Payload),
 	)
 }
 
@@ -196,7 +196,7 @@ type Succession struct {
 // Digest returns the value the outgoing key signs for this succession.
 func (s Succession) Digest() Hash {
 	return hash(
-		crypto.Keccak256([]byte(tagSuccession)),
+		evm.Keccak256([]byte(tagSuccession)),
 		s.Prev[:],
 		s.Next[:],
 		epoch(s.Epoch),
@@ -262,6 +262,21 @@ func (h Handover) Verify() error {
 // signer never produces one — and it means a signature has exactly one valid
 // encoding, so a verifier that deduplicates by signature bytes cannot be shown
 // the same statement twice under two spellings.
+var (
+	secp256k1N     = evm.S256().Params().N
+	secp256k1HalfN = new(big.Int).Rsh(secp256k1N, 1)
+)
+
+func validateSignatureValues(v byte, r, s *big.Int) bool {
+	if v != 0 && v != 1 {
+		return false
+	}
+	if r.Sign() <= 0 || r.Cmp(secp256k1N) >= 0 {
+		return false
+	}
+	return s.Sign() > 0 && s.Cmp(secp256k1HalfN) <= 0
+}
+
 func Recover(d Hash, sig Signature) (Address, error) {
 	v := sig[64]
 	if v != 0 && v != 1 {
@@ -269,14 +284,14 @@ func Recover(d Hash, sig Signature) (Address, error) {
 	}
 	r := new(big.Int).SetBytes(sig[:32])
 	s := new(big.Int).SetBytes(sig[32:64])
-	if !crypto.ValidateSignatureValues(v, r, s, true) {
+	if !validateSignatureValues(v, r, s) {
 		return Address{}, ErrSignature
 	}
-	pub, err := crypto.SigToPub(d[:], sig[:])
+	pub, err := evm.SigToPub(d[:], sig[:])
 	if err != nil || pub == nil {
 		return Address{}, ErrSignature
 	}
-	return Address(crypto.PubkeyToAddress(*pub)), nil
+	return Address(evm.PubkeyToAddress(*pub)), nil
 }
 
 // verify recovers and compares. The comparison is the whole check: a recovered
@@ -294,7 +309,7 @@ func verify(d Hash, sig Signature, want Address) error {
 
 func hash(parts ...[]byte) Hash {
 	var h Hash
-	copy(h[:], crypto.Keccak256(parts...))
+	copy(h[:], evm.Keccak256(parts...))
 	return h
 }
 

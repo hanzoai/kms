@@ -7,7 +7,7 @@ import (
 	"math/big"
 	"testing"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // order is the secp256k1 group order, used to build the high-s twin of a valid
@@ -16,16 +16,16 @@ var order, _ = new(big.Int).SetString("fffffffffffffffffffffffffffffffebaaedce6a
 
 func key(t *testing.T) (*ecdsa.PrivateKey, Address) {
 	t.Helper()
-	k, err := crypto.GenerateKey()
+	k, err := evm.GenerateKey()
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
-	return k, Address(crypto.PubkeyToAddress(k.PublicKey))
+	return k, Address(evm.PubkeyToAddress(k.PublicKey))
 }
 
 func sign(t *testing.T, k *ecdsa.PrivateKey, d Hash) Signature {
 	t.Helper()
-	raw, err := crypto.Sign(d[:], k)
+	raw, err := evm.Sign(d[:], k)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
 	}
@@ -205,14 +205,14 @@ func TestRecoverRefusesMalformedSignatures(t *testing.T) {
 func TestFixedWidthValuesRoundTripAsHex(t *testing.T) {
 	k, addr := key(t)
 	var pub PublicKey
-	copy(pub[:], crypto.FromECDSAPub(&k.PublicKey))
+	copy(pub[:], evm.FromECDSAPub(&k.PublicKey))
 
 	t.Run("address is checksummed", func(t *testing.T) {
 		blob, err := json.Marshal(addr)
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
-		if string(blob) != `"`+crypto.PubkeyToAddress(k.PublicKey).Hex()+`"` {
+		if string(blob) != `"`+evm.PubkeyToAddress(k.PublicKey).Hex()+`"` {
 			t.Fatalf("address encodes as %s, want the checksummed form", blob)
 		}
 		var back Address
@@ -247,11 +247,11 @@ func TestFixedWidthValuesRoundTripAsHex(t *testing.T) {
 		if err := json.Unmarshal(blob, &back); err != nil || back != pub {
 			t.Fatalf("public key round trip: %v", err)
 		}
-		recovered, err := crypto.UnmarshalPubkey(back[:])
+		recovered, err := evm.UnmarshalPubkey(back[:])
 		if err != nil {
 			t.Fatalf("unmarshal pubkey: %v", err)
 		}
-		if Address(crypto.PubkeyToAddress(*recovered)) != addr {
+		if Address(evm.PubkeyToAddress(*recovered)) != addr {
 			t.Fatal("published public key does not derive the address")
 		}
 	})
