@@ -13,7 +13,7 @@ module hanzo.ai/kms
 //
 // Wire-compatible on HTTP (/v1/kms/*) and ZAP (opcodes 0x0040..0x0043).
 
-go 1.27.1
+go 1.27.5
 
 // lux.network/crypto + lux.network/kms drive native crypto and ZAP secret
 // transport; threshold signing delegates over ZAP to an external MPC cluster
