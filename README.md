@@ -9,7 +9,9 @@
 
 [![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/kms&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/kms&ref=main&action=edit) [![Deploy with Hanzo](https://hanzo.app/badges/deploy-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/kms&ref=main&action=deploy)
 
-Secrets, keys, and threshold signing for the Hanzo platform — per-org namespaces, IAM-gated, ZAP-native, MPC-backed. A thin Go server over the canonical [`luxfi/kms`](https://github.com/luxfi/kms) primitives.
+Secrets, keys, and threshold signing for the Hanzo platform — per-org namespaces, IAM-gated (`iam.zt`), Pure-PQ TLS 1.3 (`MLKEM1024` + `ML-DSA-65`), native binary ZAP (`zap+pq://kms.zt:9999`), and MPC-backed. A thin Go server over the canonical [`luxfi/kms`](https://github.com/luxfi/kms) primitives.
+
+[hanzo.ai/kms](https://hanzo.ai/kms) · [docs.hanzo.ai/docs/kms](https://docs.hanzo.ai/docs/kms) · [platform.hanzo.ai](https://platform.hanzo.ai)
 
 [![Status](https://img.shields.io/badge/status-stable-green)]()
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -67,7 +69,7 @@ Everything is served under `/v1/kms` — one canonical path per operation, no al
 | MPC keys | `POST /v1/kms/keys/generate` · `/{id}/sign` · `/{id}/rotate` · `GET /v1/kms/keys` · `/v1/kms/status` — threshold BLS / round signing via `luxfi/mpc` |
 | Health | `GET /healthz` — liveness, no auth |
 
-A sub-100µs binary **ZAP** transport (default `:9999`) mirrors the HTTP surface for in-cluster callers under the identical JWT + role model. The Go client at [`sdk/go`](sdk/go) (HTTP with ZAP fallback) is what every other Hanzo service uses to fetch secrets at runtime.
+A sub-100µs native binary **ZAP** transport (`zap+pq://kms.zt:9999`) over Pure-PQ mTLS 1.3 (`MLKEM1024` + `ML-DSA-65`, CA `/etc/hanzo/pki/ca.crt`) mirrors the HTTPS surface (`https://kms.zt:8443`) for internal `.zt` Zero-Trust callers under the identical Hanzo IAM (`iam.zt`) JWT + role model. The Go client at [`sdk/go`](sdk/go) is what every other Hanzo service uses to fetch secrets at runtime.
 
 ## Storage & durability
 
@@ -87,12 +89,12 @@ Please do not open public GitHub issues for security vulnerabilities. Email **se
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Portions are derived from Infisical (MIT, © 2022 Infisical Inc.); see [NOTICE](NOTICE). The current request path is a thin wrapper over `luxfi/kms`; no original upstream server code remains on the wire.
+MIT — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for full license terms and third-party copyright notices. The current request path is a thin wrapper over `luxfi/kms`; no original upstream server code remains on the wire.
 
 ---
 
 ## Hanzo — the Open AI Cloud
 
-Open source · every language · on-chain settlement. [hanzo.ai](https://hanzo.ai) · [docs.hanzo.ai](https://docs.hanzo.ai)
+Open source · every language · on-chain settlement. [hanzo.ai/kms](https://hanzo.ai/kms) · [docs.hanzo.ai/docs/kms](https://docs.hanzo.ai/docs/kms) · [platform.hanzo.ai](https://platform.hanzo.ai)
 
 **SDKs in every language** — [Python](https://github.com/hanzoai/python-sdk) (flagship) · [TypeScript](https://github.com/hanzo-js/sdk) · [Go](https://github.com/hanzo-go/sdk) · [Rust](https://github.com/hanzo-rs/sdk) · [C++](https://github.com/hanzo-cpp/sdk) · [Swift](https://github.com/hanzo-swift/sdk) · [Kotlin](https://github.com/hanzo-kt/sdk) · [umbrella](https://github.com/hanzoai/sdk)
