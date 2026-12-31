@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-reporter=tap --experimental-strip-types src/lib/kms.test.ts"
+    "test": "bun test src/lib/kms.test.ts"
   },
   "dependencies": {
     "@hanzo/iam": "^0.21.31",

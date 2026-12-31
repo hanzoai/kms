@@ -1,10 +1,10 @@
-# Read by hanzoai/ci build.yml@v2 (.github/workflows/cicd.yml).
+# Read by hanzoai/ci build.yml@v2 (.hanzo/workflows/cicd.yml).
 
 test:
   - name: go
     run: go test ./...
   - name: console
-    run: cd frontend && pnpm install --frozen-lockfile && pnpm test && pnpm typecheck
+    run: cd frontend && bun install && bun test && bun run typecheck
 
 # Each image states its version: the next patch after the newest tag published
 # to its repository, so a build never lands on a tag that already names bytes.
@@ -27,5 +27,5 @@ images:
 site:
   slug: hanzo-kms
   dir: frontend/dist
-  build: cd frontend && pnpm install --frozen-lockfile && pnpm build
+  build: cd frontend && bun install && bun run build
   on: [main]
