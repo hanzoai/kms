@@ -33,11 +33,10 @@ what every other Hanzo service imports to fetch secrets. Full model:
 ```bash
 make kmsd kms          # ./kmsd (daemon) + ./kms (admin CLI: put|get|list|rotate|status)
 make test              # go test ./...
-KMS_ENV=dev ./kmsd     # HTTP :8443, ZAP :9999 (dev tolerates missing JWT config)
+IAM_URL=https://hanzo.id ./kmsd   # HTTP :8443, ZAP :9999
 ```
 
-Non-`dev`/`devnet`/`local` `KMS_ENV` refuses to boot without
-`KMS_EXPECTED_ISSUER` + `KMS_EXPECTED_AUDIENCE` + `KMS_JWKS_URL`. Fail-closed.
+The daemon refuses to boot without `IAM_URL`.
 
 ## How this ships
 
@@ -91,7 +90,6 @@ sdk/go/         kmsclient — Go client (HTTP + ZAP fallback) used by all servic
 sdk/go/node/    node identity protocol: statements, wire types, verification
 frontend/       static TS dashboard (built in a separate Docker stage)
 embed.go        root pkg: server assembly, routes, embedded frontend
-auth.go jwks.go per-request JWT verify (RFC 7519) + JWKS cache
 custody/        node identity keypairs held for nodes: seal, sign, rotate, revoke
 docs/custody.tex  the spec the node daemon is written against
 ```
@@ -160,13 +158,13 @@ cannot seal must refuse rather than degrade.
 - **POST** = upsert (bumps version). **PATCH** = update-only, **requires** version CAS
   (`If-Match: <int>` or `body.version`): missing → 428, mismatch → 409 with current version.
 
-## Auth contract (`auth.go`) — RFC 7519, no escape hatches
+## Auth contract
 
-Bearer JWT from Hanzo IAM (brand issuer, e.g. `hanzo.id`). `alg` ∈ RS/ES/PS/EdDSA — **no
-HS\*, no `none`**. Verify sig against JWKS by `kid`; check `iss`, `aud`, `exp`, `nbf`, `sub`.
-Failure → `401 {"message":"unauthorized"}`; no claim echoed. `stripIdentityHeaders` deletes
-every inbound `X-User-Id`/`X-Org-Id`/`X-Roles`/`X-*-*` before dispatch — the handler trusts
-only the verified JWT. `methodAllowlist` rejects TRACE/CONNECT/OPTIONS at the edge.
+KMS has no sign-in code and verifies no token: this package serves health and the
+IAM client-credentials proxy (`/v1/kms/auth/login`) only. Secrets over HTTP are
+served by cloud (`apps/kms`), which authorizes with IAM. `stripIdentityHeaders`
+deletes inbound identity headers; `methodAllowlist` rejects TRACE/CONNECT/OPTIONS.
+ZapDB runs with `SyncWrites`.
 
 ## Storage
 

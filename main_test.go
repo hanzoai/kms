@@ -5,35 +5,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-// newTestServer wires the same handlers as main() so we can exercise the
-// routing + authentication without booting the binary. registerAuthProbe
-// stands in for a route behind authorize(): the KMS HTTP surface itself
-// has no authenticated route left, because the secret plane it used to
-// gate now lives in cloud (apps/kms), org-scoped in the storage key.
+// newTestServer wires the same handlers as Embed so routing can be exercised
+// without booting the store.
 func newTestServer(t *testing.T) (*httptest.Server, func()) {
 	t.Helper()
 	mux := http.NewServeMux()
 	registerHealth(mux)
-	registerAuthProbe(mux)
 
 	srv := httptest.NewServer(methodAllowlist(stripIdentityHeaders(mux)))
 	return srv, srv.Close
-}
-
-// mintToken builds a properly signed RS256 JWT using the shared test JWKS
-// keypair. KMS requires full JWT verification — unsigned tokens return
-// 401. Callers that want cross-env or expired tokens should use
-// mintTestJWTSigned directly.
-//
-// There is no roles variant: KMS reads no `roles` claim, because it makes
-// no permission decision.
-func mintToken(t *testing.T, owner, sub string) string {
-	t.Helper()
-	return mintTestJWTSigned(t, jwt.MapClaims{"owner": owner, "sub": sub})
 }
 
 func TestHealth(t *testing.T) {
@@ -49,51 +31,40 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestUnauthorized(t *testing.T) {
-	srv, cleanup := newTestServer(t)
-	defer cleanup()
+// No identity header sent by a caller reaches a handler.
+func TestStripIdentityHeaders(t *testing.T) {
+	var seen http.Header
+	srv := httptest.NewServer(stripIdentityHeaders(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+	})))
+	defer srv.Close()
 
-	resp, _ := http.Get(srv.URL + probePath)
-	if resp.StatusCode != 401 {
-		t.Fatalf("want 401, got %d", resp.StatusCode)
+	names := []string{
+		"X-User-Id", "X-Org-Id", "X-Roles", "X-User-Email",
+		"X-Hanzo-User-Id", "X-Hanzo-Org-Id", "X-Hanzo-User-Role", "X-Hanzo-User-IsAdmin",
+		"X-IAM-User-Id", "X-IAM-Org", "X-IAM-Roles",
+		"X-User-Role", "X-User-Roles", "X-Tenant-Id", "X-Is-Admin",
+	}
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	for _, h := range names {
+		req.Header.Set(h, "spoofed")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	for _, h := range names {
+		if v := seen.Get(h); v != "" {
+			t.Errorf("%s reached the handler: %q", h, v)
+		}
 	}
 }
 
-func TestStripIdentityHeaders(t *testing.T) {
-	srv, cleanup := newTestServer(t)
-	defer cleanup()
-	tok := mintToken(t, "hanzo", "user-1")
-
-	req, _ := http.NewRequest("GET", srv.URL+probePath, nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
-	// Canonical 3 — stripped.
-	req.Header.Set("X-User-Id", "attacker")
-	req.Header.Set("X-Org-Id", "evil-org")
-	req.Header.Set("X-Roles", "admin")
-	// Every legacy variant — stripped. If any of these survived into the
-	// handler, a downstream reader could take the request for an admin in a
-	// foreign org.
-	req.Header.Set("X-Hanzo-User-Id", "attacker")
-	req.Header.Set("X-Hanzo-Org-Id", "evil-org")
-	req.Header.Set("X-Hanzo-User-Role", "superadmin")
-	req.Header.Set("X-Hanzo-User-IsAdmin", "true")
-	req.Header.Set("X-IAM-User-Id", "attacker")
-	req.Header.Set("X-IAM-Org", "evil-org")
-	req.Header.Set("X-IAM-Roles", "superadmin")
-	req.Header.Set("X-User-Role", "superadmin")
-	req.Header.Set("X-User-Roles", "superadmin")
-	req.Header.Set("X-Tenant-Id", "evil-org")
-	req.Header.Set("X-Tenant-ID", "evil-org")
-	req.Header.Set("X-Is-Admin", "true")
-
-	resp, _ := http.DefaultClient.Do(req)
-	if resp.StatusCode != 200 {
-		t.Fatalf("want 200, got %d", resp.StatusCode)
-	}
-	// The identity that reached the handler is the token's, not a header's.
-	body, _ := readBody(resp)
-	if !bytes.Contains([]byte(body), []byte(`"user-1"`)) {
-		t.Fatalf("handler saw a header-supplied identity, not the token's: %s", body)
+// Writes are synced before they are reported as stored.
+func TestStoreSyncsWrites(t *testing.T) {
+	if !dbOptions(t.TempDir()).SyncWrites {
+		t.Fatal("writes are not synced to disk")
 	}
 }
 
@@ -112,9 +83,8 @@ func TestSecretHTTPPlaneIsAbsent(t *testing.T) {
 	srv, cleanup := newTestServer(t)
 	defer cleanup()
 
-	// A fully valid bearer for owner=lux. Authentication is not the
-	// control here — there is nothing to reach.
-	tok := mintToken(t, "lux", "user-lux")
+	// A bearer is sent to show there is nothing to reach with one.
+	const tok = "any"
 
 	for _, tc := range []struct{ method, path string }{
 		// The live PoC: a non-admin owner=lux bearer naming hanzo's secret.
@@ -153,11 +123,8 @@ func TestSecretHTTPPlaneIsAbsent(t *testing.T) {
 func TestRed4_MethodAllowlist(t *testing.T) {
 	srv, cleanup := newTestServer(t)
 	defer cleanup()
-	tok := mintToken(t, "hanzo", "user-1")
-
 	for _, m := range []string{http.MethodTrace, http.MethodOptions} {
-		req, _ := http.NewRequest(m, srv.URL+probePath, nil)
-		req.Header.Set("Authorization", "Bearer "+tok)
+		req, _ := http.NewRequest(m, srv.URL+"/healthz", nil)
 		resp, _ := http.DefaultClient.Do(req)
 		if resp.StatusCode != http.StatusMethodNotAllowed {
 			t.Fatalf("%s: want 405, got %d", m, resp.StatusCode)

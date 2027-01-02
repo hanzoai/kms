@@ -40,7 +40,7 @@ Or run the container image (pin a released tag — never `:latest`):
 docker run -p 8443:8443 ghcr.io/hanzoai/kms:vX.Y.Z
 ```
 
-In any non-dev environment the daemon refuses to boot without full JWT config (`KMS_EXPECTED_ISSUER`, `KMS_EXPECTED_AUDIENCE`, `KMS_JWKS_URL`) — fail-closed by design.
+The daemon refuses to boot without `IAM_URL`.
 
 ## AI access control
 

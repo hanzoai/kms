@@ -1,8 +1,6 @@
 // Package kms is the in-process Hanzo KMS server. It is a thin wrapper
 // over lux.network/kms with Hanzo-specific defaults (port 8443,
-// /data/hanzo-kms), explicit IAM/JWKS/issuer/audience config (no
-// defaults — refuses to boot if missing), JWT verification (RFC 7519,
-// no HS*, no alg=none), and identity-header hygiene.
+// /data/hanzo-kms) and identity-header hygiene.
 //
 // Secrets are stored in ZapDB at cfg.DataDir with optional at-rest
 // encryption via KMS_ENCRYPTION_KEY_B64, and the in-process Replicator
@@ -14,8 +12,8 @@
 // are served by cloud (apps/kms) on /v1/kms/secrets, which takes the
 // org from the caller's token and folds it into the storage key, so one
 // tenant's path cannot name another's record. This package therefore
-// makes no authorization decision at all: IAM owns identity and
-// permissions, and verifyJWT answers only "who signed this token".
+// serves no authenticated route and verifies no token: IAM owns identity
+// and permissions.
 //
 // The HTTP surface is health and the IAM client-credentials login proxy.
 // The console is a static site (frontend/) that calls cloud. embed.go
@@ -55,10 +53,8 @@ const maxBodyBytes = 1 << 20 // 1 MiB
 // EmbedConfig configures the in-process Hanzo KMS server.
 //
 // Process-shape fields (DataDir, HTTPAddr, ZAPPort) resolve to the
-// canonical defaults of the kmsd container image. Identity-coupled
-// fields (IAMEndpoint, JWKSURL, ExpectedIssuer, ExpectedAudience) have
-// no defaults — supply them via env or config or Embed refuses to
-// boot.
+// canonical defaults of the kmsd container image. IAMEndpoint has no
+// default — supply it via env or config or Embed refuses to boot.
 type EmbedConfig struct {
 	// DataDir is the ZapDB persistence root.
 	// Empty → "/data/hanzo-kms" (production default).
@@ -72,16 +68,6 @@ type EmbedConfig struct {
 	// /v1/kms/auth/login client_credentials proxy. Required.
 	IAMEndpoint string
 
-	// JWKSURL is the JWKS endpoint for verifying inbound JWTs.
-	// Required when JWTKeySource is empty. Tests can point this at an
-	// httptest.Server.
-	JWKSURL string
-
-	// JWTKeySource is an alias kept for parity with iam.EmbedConfig
-	// and the fused-binary call site. When non-empty, overrides
-	// JWKSURL. Empty → JWKSURL or default.
-	JWTKeySource string
-
 	// ZAPPort is the ZAP secrets-server listen port.
 	// 0 → 9999. Negative disables.
 	ZAPPort int
@@ -89,19 +75,6 @@ type EmbedConfig struct {
 	// NodeID identifies this KMS instance for replication paths and
 	// ZAP service discovery. Empty → "hanzo-kms-0".
 	NodeID string
-
-	// Env names the deployment environment. All envs (including dev)
-	// must supply IAM_ISSUER, IAM_AUDIENCE, IAM_KEYS_URL or boot fails.
-	// Empty → "dev".
-	Env string
-
-	// ExpectedIssuer is the iss claim a JWT must carry. Empty →
-	// $IAM_ISSUER.
-	ExpectedIssuer string
-
-	// ExpectedAudience is the aud claim a JWT must carry (comma list
-	// allowed). Empty → $IAM_AUDIENCE.
-	ExpectedAudience string
 
 	// SkipListen, when true, runs the bootstrap and registers all
 	// routes/ZAP handlers, but does NOT bind the HTTP listener.
@@ -132,52 +105,25 @@ type Embedded struct {
 
 // Embed boots the Hanzo KMS server in-process and returns a handle.
 //
-// Embed is safe to call exactly once per process: it registers
-// process-global JWT verification config. The fused hanzo binary calls
-// Embed once at startup and keeps the handle for the lifetime of the
-// process.
+// The fused hanzo binary calls Embed once at startup and keeps the handle
+// for the lifetime of the process.
 //
 // The provided ctx is used for cancellation; if ctx is cancelled before
 // Stop is called, Embed shuts the server down automatically.
 func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 	cfg = applyEmbedDefaults(cfg)
 
-	// Identity-coupled config — IAMEndpoint, ExpectedIssuer,
-	// ExpectedAudience, JWKSURL — has no defaults. Refuses to boot if
-	// missing, so a misconfig fails on the laptop instead of silently
-	// rejecting tokens at staging (the hanzo.id default outage of
-	// 2026-05-07).
+	// IAMEndpoint has no default, so a misconfig fails at boot instead of
+	// sending logins to another IAM.
 	if err := validateProdConfigAtBoot(cfg); err != nil {
 		return nil, fmt.Errorf("kms.Embed: %w", err)
 	}
-
-	// JWT verification contract. Boot refuses missing envs in prod.
-	auth := authCfgValues{
-		issuer:   cfg.ExpectedIssuer,
-		audience: cfg.ExpectedAudience,
-		jwksURL:  cfg.JWTKeySource,
-	}
-	if auth.jwksURL == "" {
-		auth.jwksURL = cfg.JWKSURL
-	}
-	if err := validateAuthConfigAtBoot(cfg.Env, auth.issuer, auth.audience, auth.jwksURL); err != nil {
-		return nil, fmt.Errorf("kms.Embed: auth config: %w", err)
-	}
-	applyAuthConfig(auth)
-	log.Info("kms.Embed: auth configured",
-		"iss", auth.issuer,
-		"aud", auth.audience,
-		"jwks", auth.jwksURL,
-		"env", cfg.Env)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("kms.Embed: create data dir %s: %w", cfg.DataDir, err)
 	}
 
-	dbOpts := badger.DefaultOptions(cfg.DataDir).
-		WithLogger(zapdbLogger{}).
-		WithEncryptionKey(masterKeyFromEnv()).
-		WithIndexCacheSize(64 << 20)
+	dbOpts := dbOptions(cfg.DataDir)
 	db, err := badger.Open(dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("kms.Embed: open zapdb at %s: %w", cfg.DataDir, err)
@@ -281,13 +227,7 @@ func ListenAddr() string { return envOr("KMS_LISTEN", ":8443") }
 // (DataDir, HTTPAddr, NodeID, ZAPPort) to the canonical
 // kmsd container defaults. Env vars override empty fields.
 //
-// Identity-coupled fields — IAMEndpoint, JWKSURL, ExpectedIssuer,
-// ExpectedAudience — are read from env only and never defaulted.
-// validateProdConfigAtBoot rejects boot if any are empty, in every
-// environment. The historical IAMEndpoint=https://hanzo.id default
-// silently routed every white-label tenant service-account login to a
-// foreign IAM and rejected every token, masking real outages — no env
-// (dev, devnet, prod) gets a silent fallback anymore.
+// IAMEndpoint is read from env only and never defaulted.
 func applyEmbedDefaults(cfg EmbedConfig) EmbedConfig {
 	if cfg.DataDir == "" {
 		cfg.DataDir = envOr("KMS_DATA_DIR", "/data/hanzo-kms")
@@ -298,27 +238,8 @@ func applyEmbedDefaults(cfg EmbedConfig) EmbedConfig {
 	if cfg.NodeID == "" {
 		cfg.NodeID = envOr("KMS_NODE_ID", "hanzo-kms-0")
 	}
-	if cfg.Env == "" {
-		cfg.Env = envOr("KMS_ENV", "dev")
-	}
-	// Identity-coupled config is read from env only — never defaulted.
-	// One canonical name per concept across every Hanzo service:
-	//   IAM_URL        — the IAM origin
-	//   IAM_ISSUER     — iss claim in JWTs (usually = IAM_URL)
-	//   IAM_AUDIENCE   — aud claim this service accepts
-	//   IAM_KEYS_URL   — JWKS URL (usually = IAM_URL/.well-known/jwks)
-	// validateProdConfigAtBoot rejects boot if any are empty.
 	if cfg.IAMEndpoint == "" {
 		cfg.IAMEndpoint = strings.TrimSpace(os.Getenv("IAM_URL"))
-	}
-	if cfg.ExpectedIssuer == "" {
-		cfg.ExpectedIssuer = strings.TrimSpace(os.Getenv("IAM_ISSUER"))
-	}
-	if cfg.ExpectedAudience == "" {
-		cfg.ExpectedAudience = strings.TrimSpace(os.Getenv("IAM_AUDIENCE"))
-	}
-	if cfg.JWKSURL == "" && cfg.JWTKeySource == "" {
-		cfg.JWKSURL = strings.TrimSpace(os.Getenv("IAM_KEYS_URL"))
 	}
 	if cfg.ZAPPort == 0 {
 		// Honour env override; fall back to canonical 9999.
@@ -332,29 +253,11 @@ func applyEmbedDefaults(cfg EmbedConfig) EmbedConfig {
 	return cfg
 }
 
-// validateProdConfigAtBoot rejects boot if identity-coupled config is
-// missing. The hard-coded https://hanzo.id default silently routed
-// every white-label tenant service-account login to the wrong IAM and
-// rejected every token, masking real outages. There is no dev escape
-// hatch — every Hanzo user (laptop, devnet, prod) gets the same
-// contract: supply IAM_URL, IAM_ISSUER, IAM_AUDIENCE, IAM_KEYS_URL or
-// refuse to boot.
+// validateProdConfigAtBoot rejects boot without an IAM endpoint. There is no
+// default in any environment: a default sends logins to another tenant's IAM.
 func validateProdConfigAtBoot(cfg EmbedConfig) error {
 	if strings.TrimSpace(cfg.IAMEndpoint) == "" {
 		return fmt.Errorf("IAM_URL is required (no default) — point at the IAM you want this KMS to trust")
-	}
-	if strings.TrimSpace(cfg.ExpectedIssuer) == "" {
-		return fmt.Errorf("IAM_ISSUER is required (no default) — set to the issuer URL the IAM stamps in its JWTs")
-	}
-	if strings.TrimSpace(cfg.ExpectedAudience) == "" {
-		return fmt.Errorf("IAM_AUDIENCE is required (no default) — set to this KMS's audience claim")
-	}
-	jwks := strings.TrimSpace(cfg.JWKSURL)
-	if jwks == "" {
-		jwks = strings.TrimSpace(cfg.JWTKeySource)
-	}
-	if jwks == "" {
-		return fmt.Errorf("IAM_KEYS_URL is required (no default) — set to where IAM publishes its signing keys")
 	}
 	return nil
 }
@@ -468,47 +371,6 @@ func registerAuth(mux *http.ServeMux, iamEndpoint string) {
 	})
 }
 
-// --- Authentication ---
-
-// jwtClaims is the minimal set of verified JWT claims we extract.
-// Verification (signature, alg, iss, aud, exp) happens in verifyJWT
-// (auth.go).
-//
-// These are identity claims only. KMS derives no permission from them:
-// IAM owns identity and permissions, and this package answers "who
-// signed this token" — never "what may they reach". Authorization for
-// the secret plane lives in cloud (apps/kms), which folds the caller's
-// org into the storage key.
-type jwtClaims struct {
-	Iss   string `json:"iss"`
-	Owner string `json:"owner"`
-	Sub   string `json:"sub"`
-}
-
-// authorize extracts the bearer token and performs full RFC 7519
-// verification: signature (via JWKS), alg allowlist (asymmetric only —
-// no HS*, no none), iss, aud, exp. On any failure emits 401 with a
-// generic body and logs a structured audit line with the failure class.
-//
-// The function NEVER falls back to unsigned parsing. It NEVER accepts
-// alg=none. It NEVER honours an owner=="admin" shortcut. Upstream gateway
-// verification is belt-and-braces — we verify independently in case the
-// gateway is bypassed.
-func authorize(w http.ResponseWriter, r *http.Request) (jwtClaims, bool) {
-	claims, err := verifyJWT(r.Header.Get("Authorization"))
-	if err != nil {
-		authLog.Info("kms_auth_reject",
-			"reason", authFailReason(err),
-			"peer", peerIP(r),
-			"method", r.Method,
-			"path", r.URL.Path,
-		)
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"message": "unauthorized"})
-		return jwtClaims{}, false
-	}
-	return claims, true
-}
-
 // --- ZAP secrets server ---
 
 // startZAPSecretServer brings up the binary ZAP transport for in-cluster
@@ -607,6 +469,16 @@ func startReplicator(db *badger.DB, nodeID string) *badger.Replicator {
 }
 
 // --- Helpers ---
+
+// dbOptions is the ZapDB configuration. SyncWrites puts a write reported as
+// stored on disk, not only in the page cache.
+func dbOptions(dir string) badger.Options {
+	return badger.DefaultOptions(dir).
+		WithLogger(zapdbLogger{}).
+		WithEncryptionKey(masterKeyFromEnv()).
+		WithIndexCacheSize(64 << 20).
+		WithSyncWrites(true)
+}
 
 func masterKeyFromEnv() []byte {
 	b64 := os.Getenv("KMS_ENCRYPTION_KEY_B64")

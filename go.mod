@@ -19,7 +19,6 @@ go 1.27.5
 // transport; threshold signing delegates over ZAP to an external MPC cluster
 // (cfg.MPCAddr / MPCVaultID). Versions live in the require block below.
 require (
-	github.com/golang-jwt/jwt/v5 v5.3.1
 	golang.org/x/crypto v0.54.0
 	hanzo.ai/kms/sdk/go v1.1.10
 	lux.network/crypto v1.20.18

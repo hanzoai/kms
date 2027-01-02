@@ -11,7 +11,7 @@ import (
 )
 
 // TestEmbed asserts the public Embed() entry point boots a working
-// KMS server (in-memory ZapDB, dev-mode auth, no listener) and the
+// KMS server (no listener) and the
 // returned HTTPHandler answers /healthz with 200.
 //
 // Runs in <2s with no external services. Mirrors the iam.Embed()
@@ -25,45 +25,14 @@ func TestEmbed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Stand up a fake JWKS so Embed has somewhere to point ExpectedIssuer
-	// and JWKSURL. There is no permissive env any more — every Hanzo
-	// user supplies these four fields or Embed refuses to boot.
-	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"keys":[]}`))
-	}))
-
-	// Registered BEFORE jwks.Close so it runs LAST (t.Cleanup is LIFO).
-	//
-	// Embed applies its ExpectedIssuer/ExpectedAudience/JWKSURL to the
-	// PROCESS-GLOBAL authConfig — that is the whole point of Embed — and
-	// stopping the instance does not put it back. Without this, every test
-	// after TestEmbed mints tokens for sharedIssuer/sharedAudience, which the
-	// process no longer accepts, and verification reaches for a JWKS server
-	// this cleanup has already closed. They all 401, and none of them are
-	// broken: TestEnvRequired_* were failing exactly this way, and only because
-	// they happen to sort after TestEmbed.
-	//
-	// jwtTestEnv.cleanup already does this; the embedded path had been missed.
-	t.Cleanup(func() {
-		applyAuthConfig(authCfgValues{
-			issuer:   sharedIssuer,
-			audience: sharedAudience,
-			jwksURL:  sharedJWKS.URL,
-		})
-		resetJWKSCacheForTest()
-	})
-	t.Cleanup(jwks.Close)
+	iam := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(iam.Close)
 
 	em, err := Embed(ctx, EmbedConfig{
-		DataDir:          filepath.Join(t.TempDir(), "kms"),
-		Env:              "dev",
-		IAMEndpoint:      jwks.URL,
-		ExpectedIssuer:   jwks.URL,
-		ExpectedAudience: "kms-test",
-		JWKSURL:          jwks.URL + "/.well-known/jwks",
-		SkipListen:       true, // mount via httptest.Server
-		ZAPPort:          -1,   // disable ZAP (no master key in env)
+		DataDir:     filepath.Join(t.TempDir(), "kms"),
+		IAMEndpoint: iam.URL,
+		SkipListen:  true, // mount via httptest.Server
+		ZAPPort:     -1,   // disable ZAP (no master key in env)
 	})
 	if err != nil {
 		t.Fatalf("Embed: %v", err)
@@ -139,4 +108,12 @@ func TestEmbed(t *testing.T) {
 			t.Errorf("second Stop: %v", err)
 		}
 	})
+}
+
+// Embed refuses to boot without an IAM endpoint.
+func TestEmbedRequiresIAMURL(t *testing.T) {
+	t.Setenv("IAM_URL", "")
+	if _, err := Embed(context.Background(), EmbedConfig{DataDir: t.TempDir(), SkipListen: true, ZAPPort: -1}); err == nil {
+		t.Fatal("booted without IAM_URL")
+	}
 }
